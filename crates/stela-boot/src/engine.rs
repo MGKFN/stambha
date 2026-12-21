@@ -280,7 +280,8 @@ impl Options {
 }
 
 /// MGKFN speed build on 0.6.7 beta 2: a normal macOS boot runs with
-/// `--hle` and `--cpu-balanced` as if the line had them.
+/// `--hle`, `--cpu-balanced` and `--share-aliases on` as if the line had
+/// them.
 ///
 /// - `--hle`: on an i5-1235U running 26B123 HLE matched both signatures and
 ///   put 17 native memmove/bzero routines in place of translated ones
@@ -291,10 +292,18 @@ impl Options {
 ///   holds 22 W or less (`cpu_balance::decide`); this keeps it where the
 ///   budget is misread. `--no-cpu-balanced` still wins.
 ///
+/// - `--share-aliases on`: one translation serves every virtual alias of
+///   the same physical code, so code mapped twice is compiled once. With
+///   it on, 0.6.5's speed 1 stopped making progress about four minutes in,
+///   most likely because past 65536 entries its alias table was swept on
+///   every insert under its lock (`mapped=534150`, PE stalls near 1 s).
+///   0.6.7 sweeps it only as it
+///   doubles (a8037290) and no longer pairs cross-page calls while sharing
+///   (6a4e1037). A line with `--share-aliases off` keeps it off.
+///
 /// `--tier2 on` is left off: with it on, 3011 promotions installed none
 /// (2961 unchanged, 50 refused), each a second compile for nothing.
-/// `--share-aliases` and `--tlbi-keep` stay off: with them on, 0.6.5's
-/// speed 1 stopped making progress about four minutes in.
+/// `--tlbi-keep` stays off: it was the other switch speed 1 had on.
 ///
 /// An install, update restore, development restore or core trial boots
 /// exactly as written.
@@ -308,6 +317,7 @@ fn speed_defaults(system: &mut System) {
     }
     system.hle = true;
     system.cpu_balanced = true;
+    system.share_aliases.get_or_insert(true);
 }
 
 /// The host CPU's compiler target, from CPUID, after setting Intel's data
