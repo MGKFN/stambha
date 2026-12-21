@@ -268,13 +268,46 @@ fn development_hardware_model(tree: &mut DeviceTree) -> Result<String> {
 
 impl Options {
     fn parse(text: &str) -> Result<Self> {
+        let mut system =
+            System::parse_resolved(text).map_err(stela_boot_core::options::Error::message)?;
+        speed_defaults(&mut system);
         Ok(Self {
-            system: System::parse_resolved(text)
-                .map_err(stela_boot_core::options::Error::message)?,
+            system,
             ram_bytes: 0,
             dram_bytes: 0,
         })
     }
+}
+
+/// MGKFN speed build on 0.6.7 beta 2: a normal macOS boot runs with
+/// `--hle` and `--cpu-balanced` as if the line had them.
+///
+/// - `--hle`: on an i5-1235U running 26B123 HLE matched both signatures and
+///   put 17 native memmove/bzero routines in place of translated ones
+///   (`PES HLE pe=0 matched=2/2 installed=17`, 0.6.5 speed 2). On another
+///   build its signatures do not match and nothing is replaced.
+///   `--hle-off ID[,ID...]` still leaves routines translated.
+/// - `--cpu-balanced`: 0.6.7 already takes it on a laptop whose package
+///   holds 22 W or less (`cpu_balance::decide`); this keeps it where the
+///   budget is misread. `--no-cpu-balanced` still wins.
+///
+/// `--tier2 on` is left off: with it on, 3011 promotions installed none
+/// (2961 unchanged, 50 refused), each a second compile for nothing.
+/// `--share-aliases` and `--tlbi-keep` stay off: with them on, 0.6.5's
+/// speed 1 stopped making progress about four minutes in.
+///
+/// An install, update restore, development restore or core trial boots
+/// exactly as written.
+fn speed_defaults(system: &mut System) {
+    if system.install.is_some()
+        || system.update_restore
+        || system.development_restore
+        || system.core_trial
+    {
+        return;
+    }
+    system.hle = true;
+    system.cpu_balanced = true;
 }
 
 /// The host CPU's compiler target, from CPUID, after setting Intel's data
